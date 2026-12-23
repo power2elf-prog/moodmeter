@@ -46,6 +46,21 @@ jobs:
             }
           }
 
+      - name: Память окна
+        continue-on-error: true # убрать, когда шаг стабильно зелёный
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $p = Start-Process smoke/cat-energy.exe -ArgumentList "--ask" -PassThru
+          Start-Sleep -Seconds 8
+          $p.Refresh()
+          if ($p.HasExited) { throw "окно закрылось само" }
+          $private = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
+          $working = [math]::Round($p.WorkingSet64 / 1MB, 1)
+          $p.Kill()
+          "Память окна: private $private МБ, working set $working МБ" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ($private -gt 60) { throw "окно занимает больше 60 МБ" }
+
       - uses: actions/upload-artifact@v7
         with:
           name: cat-energy

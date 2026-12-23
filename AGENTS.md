@@ -28,11 +28,13 @@
 - Посмотреть окно: артефакт `screenshots` в CI. На Linux с Xvfb:
   `cargo build && xvfb-run target/debug/cat-energy --screenshot shot.png 3`
 
-## API egui/eframe 0.38 — не пиши по памяти
-Старые примеры не компилируются. Здесь: `App::ui(&mut egui::Ui)` и `App::logic`
-вместо `update`; `ctx.request_screenshot(callback)`; `ui.scope_id()` вместо `ui.id()`;
-`ColorImage::pixels()`. Сомневаешься — читай исходники крейта в `~/.cargo/registry`
-или docs.rs именно для 0.38. Версию eframe не поднимай без причины.
+## Отрисовка и память
+- GUI-фреймворка и GPU нет намеренно: eframe + wgpu занимал на Windows ~256 МБ.
+  Не возвращай их и не подключай другие GPU-рендеры.
+- Стек: `winit 0.30` (окно и мышь) + `tiny-skia` (рисование) + `softbuffer` (вывод)
+  + `ttf-parser` (буквы). Всё в `src/window.rs`, координаты логические (760x340).
+- Бюджет: private-память окна не больше 60 МБ. CI пишет замер в summary сборки.
+- API winit пиши для 0.30 (`ApplicationHandler`), не для 0.31 beta.
 
 ## Готово, когда
 1. CI зелёный, включая шаг снимков; снимки совпадают по смыслу с `docs/preview.png`.
