@@ -1,0 +1,67 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write # нужно только для Release по тегу v*
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal -c clippy -c rustfmt
+          rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+
+      - name: Снимки окна (GUI реально запускается)
+        continue-on-error: true # убрать, когда шаг стабильно зелёный
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory shots, smoke | Out-Null
+          Copy-Item target/release/cat-energy.exe smoke/
+          foreach ($n in 1, 3, 5) {
+            # GUI-программу PowerShell сам не ждёт
+            $p = Start-Process smoke/cat-energy.exe -ArgumentList "--screenshot", "$PWD/shots/hover$n.png", "$n" -PassThru
+            $null = $p.Handle # иначе ExitCode будет пустым
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "окно зависло" }
+            if ($p.ExitCode -ne 0) {
+              Get-Content smoke/error.log -Encoding utf8 -ErrorAction SilentlyContinue
+              throw "код выхода $($p.ExitCode)"
+            }
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cat-energy
+          path: target/release/cat-energy.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            shots/*.png
+            smoke/error.log
+          if-no-files-found: warn
+
+      - name: Release по тегу
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create $env:GITHUB_REF_NAME target/release/cat-energy.exe --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

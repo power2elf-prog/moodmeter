@@ -1,0 +1,22 @@
+# Одноразовый workflow: обновить Cargo.lock без локального cargo.
+# 1) скопировать в .github/workflows/lockfile.yml, commit, push
+# 2) дождаться коммита "chore: Cargo.lock", git pull
+# 3) удалить .github/workflows/lockfile.yml, commit, push
+name: lockfile
+on:
+  push:
+    paths: [".github/workflows/lockfile.yml", "Cargo.toml"]
+permissions:
+  contents: write
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable && rustup default stable
+      - run: cargo fetch # дописывает недостающее, остальные версии не трогает
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add Cargo.lock
+          git diff --cached --quiet || (git commit -m "chore: Cargo.lock" && git push)
